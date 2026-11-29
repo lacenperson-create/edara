@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1e3a8a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
 <title>الحارس العام - Leadup</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -36,7 +39,7 @@ pre{white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);
 </style>
 </head>
 <body>
-<aside><h1>الحارس العام</h1><small id="sch"></small><nav id="nav"></nav><small>Leadup · 1.0.0</small></aside>
+<aside><h1>الحارس العام</h1><small id="sch"></small><nav id="nav"></nav><small>Leadup · 1.1.0</small></aside>
 <main><h2 id="title"></h2><div id="main"></div></main>
 <script>
 const $=s=>document.querySelector(s);
@@ -44,17 +47,19 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const today=()=>iso(new Date());
 const D=s=>new Date(s+'T00:00');
-const CLS=['1APIC-1','1APIC-2','2APIC-1'];
+const CLS=[];
 const VT=['تأخر','عدم إنجاز الواجب','سلوك غير لائق','غش','عدم احترام الأستاذ','أخرى'];
 const RS=['مرض','ظرف عائلي','غير معروف','أخرى'];
 const BEH=['التأخر المتكرر','عدم إنجاز الواجب','الإخلال بالنظام الداخلي','احترام الأساتذة والإدارة','المحافظة على الممتلكات'];
 const ST=['جديد','مستمر','وافد','مغادر','منقطع'];
-const blank=()=>({school:'المؤسسة النموذجية',academy:'',province:'',city:'',year:'2026/2027',students:[],absences:[],violations:[],slips:[],notices:[],commits:[],holidays:[],teachers:[],submits:[],members:[],delegates:[],minutes:[],discipline:[],appeals:[],exempt:[],visits:[],jabs:[],incidents:[],special:[],accom:[],transfers:[],theme:'auto',activities:[],reminders:[],templates:{notice:'',commit:'',sheet:''},stamp:''});
+const blank=()=>({school:'المؤسسة النموذجية',academy:'',province:'',city:'',year:'2026/2027',students:[],absences:[],violations:[],slips:[],notices:[],commits:[],holidays:[],teachers:[],submits:[],members:[],delegates:[],minutes:[],discipline:[],appeals:[],exempt:[],visits:[],jabs:[],incidents:[],special:[],accom:[],transfers:[],theme:'auto',activities:[],reminders:[],templates:{notice:'',commit:'',sheet:''},stamp:'',demo:false,classes:[]});
 let db=blank();
 try{const x=localStorage.getItem('leadup-sg');if(x)db=Object.assign(blank(),JSON.parse(x))}catch(e){}
-function seed(){const nm=['أحمد الزياني','نهيلة البقالي','سلمى الإدريسي','حمزة الحسني','فاطمة الشرقاوي'];let id=1;
+db.students=db.students.filter(s=>!/^Z\d{8}$/.test(s.code||''));
+db.classes=[...new Set([...(db.classes||[]),...db.students.map(s=>s.cls)])].filter(Boolean);
+CLS.push(...db.classes);
+function seed(){db.demo=true;const nm=['أحمد الزياني','نهيلة البقالي','سلمى الإدريسي','حمزة الحسني','فاطمة الشرقاوي'];let id=1;
   CLS.forEach(c=>nm.forEach((n,i)=>db.students.push({id:id++,cls:c,num:i+1,code:'Z'+String(id).padStart(8,'0'),name:n,phone:'',addr:'',tutor:'',status:'مستمر'})));}
-if(!db.students.length)seed();
 function save(){try{localStorage.setItem('leadup-sg',JSON.stringify(db))}catch(e){}}
 const st=id=>db.students.find(s=>s.id==id)||{name:'؟',cls:'',num:'',code:'',phone:'',addr:'',tutor:''};
 const table=(h,rows)=>rows.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`:'<p class="empty">لا توجد بيانات بعد.</p>';
@@ -96,12 +101,33 @@ function setSt(id,v){st(id).status=v;save();}
 function delStu(id){if(confirm('حذف التلميذ؟')){db.students=db.students.filter(s=>s.id!=id);render();}}
 function readXlsx(f,cb){const r=new FileReader();r.onload=e=>{try{const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});cb(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}))}catch(x){alert('تعذر قراءة الملف')}};r.readAsArrayBuffer(f)}
 const fk=(r,re)=>Object.keys(r).find(k=>re.test(k));
-function importMassar(f){if(!f)return;readXlsx(f,rows=>{let n=0;rows.forEach((r,i)=>{const kc=fk(r,/القسم|Classe/),kn=fk(r,/الرقم|N°|^N$/),kk=fk(r,/رمز|Code/),ka=fk(r,/الاسم|Nom/);
-  if(!kc||!ka)return;const code=String(r[kk]||'').trim(),name=String(r[ka]).trim(),cls=String(r[kc]).trim();
-  const ex=db.students.find(s=>code&&s.code===code)||db.students.find(s=>s.name===name&&s.cls===cls);
-  const o={cls,num:String(r[kn]||'').trim(),code,name};
-  if(ex)Object.assign(ex,o);else db.students.push({id:Date.now()+i,phone:'',addr:'',tutor:'',status:'جديد',...o});n++;});
-  alert(n+' تلميذ تم استيرادهم أو تحيينهم. حدد وضعية التلاميذ الجدد.');render();})}
+function importMassar(f){if(!f)return;const r=new FileReader();r.onload=e=>{try{
+  const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+  if(db.demo&&confirm('حذف التلاميذ التجريبيين قبل الاستيراد؟')){db.students=[];db.demo=false;}
+  let n=0,cnt=0,meta={};
+  wb.SheetNames.forEach(sn=>{
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''}).map(r=>r.map(c=>String(c).trim()));
+    const hi=rows.findIndex(r=>r.some(c=>c.includes('الرمز'))&&r.some(c=>/الإسم|الاسم/.test(c)));
+    if(hi<0)return;
+    const head=rows.slice(0,hi);
+    const valAfter=lbl=>{for(const row of head){const li=row.findIndex(c=>c.includes(lbl));if(li<0)continue;
+      const v=row.find((c,i)=>i!==li&&c&&!/:$/.test(c)&&c.length>1);if(v)return v;}return '';};
+    if(!meta.school){const sc=valAfter('المؤسسة');if(sc)meta.school=sc;}
+    if(!meta.year){const y=valAfter('السنة الدراسية');if(y)meta.year=y;}
+    const hd=rows[hi];const ix=re=>hd.findIndex(h=>re.test(h));
+    const kn=ix(/^ر\.?ت/),kc=ix(/الرمز|رمز/),ks=ix(/^النسب|اللقب/),kf=ix(/^الإسم|^الاسم/),kg=ix(/النوع/),kb=ix(/تاريخ/),kp=ix(/مكان/);
+    const cls=sn.trim();if(!CLS.includes(cls))CLS.push(cls);if(!db.classes.includes(cls))db.classes.push(cls);cnt++;
+    for(let i=hi+1;i<rows.length;i++){const row=rows[i];const code=kc>=0?row[kc]:'',name=[ks>=0?row[ks]:'',kf>=0?row[kf]:''].join(' ').trim();
+      if(!code&&!name)continue;
+      const o={cls,num:kn>=0?row[kn]:'',code,name,gender:kg>=0?row[kg]:'',birth:kb>=0?row[kb]:'',birthplace:kp>=0?row[kp]:''};
+      const ex=db.students.find(s=>code&&s.code===code)||db.students.find(s=>s.name===name&&s.cls===cls);
+      if(ex)Object.assign(ex,o);else db.students.push({id:Date.now()+n,phone:'',addr:'',tutor:'',status:'جديد',...o});n++;}
+  });
+  if(!cnt){alert('لم يُعثر على جدول تلاميذ. الأوراق الموجودة: '+wb.SheetNames.join(' ، ')+'\nالإصدار 1.1 (استيراد متعدد الأوراق)');return;}
+  if(meta.school)db.school=meta.school;
+  if(meta.year)db.year=meta.year;
+  alert(`تم استيراد ${n} تلميذ من ${cnt} قسم. حدد وضعية التلاميذ الجدد.`);render();
+}catch(x){alert('تعذر قراءة الملف')}};r.readAsArrayBuffer(f)}
 function importTutor(f){if(!f)return;readXlsx(f,rows=>{let n=0;rows.forEach(r=>{const kk=fk(r,/رمز|Code/),ka=fk(r,/الاسم|Nom|Élève|التلميذ/),kt=fk(r,/الولي|Tuteur/),kp=fk(r,/هاتف|Tél/),kd=fk(r,/عنوان|Adresse/);
   const code=kk?String(r[kk]).trim():'',name=ka?String(r[ka]).trim():'';
   const s=db.students.find(x=>code&&x.code===code)||db.students.find(x=>name&&x.name===name);
@@ -223,13 +249,15 @@ ${table(['التاريخ',''],db.holidays.map((h,i)=>[esc(h),`<button class="del
 <p><h3>الختم والتوقيع</h3><div class="box"><p class="note">يُدرج الختم في كشوف النقط ونماذج الالتزام.</p>${db.stamp?`<img src="${db.stamp}" style="max-height:90px"><br>`:''}<input type="file" accept="image/*" onchange="setStamp(this.files[0])"> ${db.stamp?'<button class="del" onclick="clearStamp()">إزالة</button>':''}</div>
 <h3>نماذج الوثائق</h3><form onsubmit="return saveTpl(event)"><p class="note">المتغيرات: {{Etablissement}} {{Eleve}} {{Classe}} {{Num}} {{Date}} {{No}} {{Rang}} {{Annee}}. إن تُرك الحقل فارغا تُستعمل الصيغة الافتراضية.</p><label>نص إشعار الغياب<textarea id="tpn" rows="5">${esc(db.templates.notice)}</textarea></label><label>نص التزام ولي الأمر<textarea id="tpc" rows="6">${esc(db.templates.commit)}</textarea></label><label>عنوان أوراق الغياب الأسبوعية<input id="tps" value="${esc(db.templates.sheet)}"></label><button>حفظ النماذج</button></form>
 <h3>اختصارات لوحة المفاتيح</h3><p class="note">Alt مع رقم الصفحة حسب ترتيب القائمة: Alt+1 لوحة القيادة، Alt+2 التلاميذ، Alt+3 الغياب، وهكذا.</p>
+<h3>الأقسام</h3><form onsubmit="return addClass(event)"><label>اسم القسم<input id="nca" required></label><button>إضافة</button></form>
+${table(['القسم','عدد التلاميذ',''],CLS.map(c=>[esc(c),db.students.filter(s=>s.cls===c).length,`<button class="del" onclick="delClass('${esc(c)}')">حذف</button>`]))}
 <button class="del" onclick="resetAll()">مسح كل البيانات</button></p>`;}
 function saveSet(e){e.preventDefault();Object.assign(db,{school:$('#ss').value,academy:$('#sa').value,province:$('#sp2').value,city:$('#sj').value,year:$('#sy').value,theme:$('#th').value});render();return false;}
 function addHol(e){e.preventDefault();const d=$('#hd').value;if(d&&!db.holidays.includes(d))db.holidays.push(d);render();return false;}
 function delHol(i){db.holidays.splice(i,1);render();}
 function exportDb(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='leadup-sauvegarde-'+today()+'.json';a.click();}
 function importDb(f){if(!f)return;const r=new FileReader();r.onload=e=>{try{db=Object.assign(blank(),JSON.parse(e.target.result));render();alert('تمت الاستعادة')}catch(x){alert('ملف غير صالح')}};r.readAsText(f)}
-function resetAll(){if(confirm('مسح كل البيانات نهائيا؟')){db=blank();seed();render();}}
+function resetAll(){if(confirm('مسح كل البيانات نهائيا؟')){db=blank();CLS.length=0;render();}}
 
 /* ---------- Helpers d'enregistrement ---------- */
 function addRec(e,key,map){e.preventDefault();const o={};for(const k in map)o[k]=$('#'+map[k]).value.trim();
@@ -351,6 +379,11 @@ setInterval(checkReminders,60000);
 function fillVars(t,s,rk,no){const v={Etablissement:db.school,Eleve:s?s.name:'',Classe:s?s.cls:'',Num:s?s.num:'',Date:today(),No:no||'',Rang:rk||'',Annee:db.year,Comportements:BEH.join('، ')};
   return String(t||'').replace(/{{(\w+)}}/g,(m,k)=>k in v?v[k]:m);}
 
+function addClass(e){e.preventDefault();const c=$('#nca').value.trim();if(c&&!CLS.includes(c)){CLS.push(c);db.classes.push(c);}render();return false;}
+function delClass(c){if(!confirm('حذف القسم '+c+' وجميع تلاميذه؟'))return;
+  db.students=db.students.filter(s=>s.cls!==c);db.classes=db.classes.filter(x=>x!==c);
+  const i=CLS.indexOf(c);if(i>=0)CLS.splice(i,1);render();}
+
 /* ---------- Navigation ---------- */
 const PAGES={dash:['لوحة القيادة',dash],students:['التلاميذ والاستيراد',students],abs:['الغياب',abs],sheet:['أوراق الغياب الأسبوعية',sheet],slips:['أوراق الدخول',slips],notice:['الإشعارات',notice],viol:['المخالفات',viol],commit:['التزام ولي الأمر',commit],teach:['الأساتذة والأقسام المسندة',teachers],grades:['أوراق التنقيط وتسليم النقط',grades],health:['الصحة المدرسية',health],councils:['المجالس',councils],special:['الوضعيات الخاصة والتكييف',special],transfer:['ملفات الحركية',transfer],board:['السبورة المرجعية',board],memo:['المذكرة اليومية',memo],rep:['التقرير اليومي',rep],stats:['التقارير والإحصائيات',stats],set:['الإعدادات والنسخ الاحتياطي',setp]};
 let cur='dash';
@@ -369,5 +402,6 @@ function render(){
 render();
 checkReminders();
 </script>
+<script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
