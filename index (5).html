@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1e3a8a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<title>الحارس العام - Leadup</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--blue:#0c4a8a;--blue2:#1565c0;--gold:#f2b705;--bg:#eef2f7;--surface:#fff;--ink:#1f2937;--muted:#5b6777;--line:#d9e0ea;--danger:#c62828;--warn:#b45309}
+*{box-sizing:border-box}
+body{margin:0;font-family:Tahoma,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
+.top{background:linear-gradient(90deg,#0a3a72,#1565c0);color:#fff;padding:12px 24px;display:flex;justify-content:space-between;align-items:center;border-bottom:4px solid var(--gold)}
+.top .min{font-size:14px;line-height:1.7}.top .min b{font-size:16px;display:block}
+.top .app{text-align:left;font-size:14px}
+.wrap{display:flex;min-height:calc(100vh - 66px)}
+aside{width:240px;background:#fff;border-left:1px solid var(--line);flex-shrink:0;display:flex;flex-direction:column}
+aside .ttl{background:var(--blue);color:#fff;padding:10px 14px;font-weight:bold;font-size:14px}
+nav{display:flex;flex-direction:column}
+nav button{text-align:right;background:transparent;color:var(--ink);padding:11px 14px;border:0;border-bottom:1px solid #eef1f5;border-radius:0;font:inherit;font-size:14px;cursor:pointer}
+nav button.on{background:#e3eefc;color:var(--blue);font-weight:bold;border-right:4px solid var(--blue)}
+nav button:hover{background:#f3f7fc}
+aside .foot{margin-top:auto;padding:10px 14px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+main{flex:1;padding:20px 26px;min-width:0;overflow-x:auto}
+#title{font-size:20px;color:var(--blue);margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--line)}
+h3{color:var(--blue);font-size:16px;margin:20px 0 8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
+.card,form,.box{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--blue2);border-radius:6px;padding:14px}
+.card b{display:block;font-size:26px;color:var(--blue)}.card span{color:var(--muted);font-size:13px}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end;margin-bottom:14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+input,select,textarea{padding:7px;border:1px solid #c5cedb;border-radius:4px;background:#fff;color:var(--ink);font:inherit;width:100%}
+button,.btn{background:var(--blue2);color:#fff;border:0;border-radius:4px;padding:8px 14px;cursor:pointer;font:inherit;font-size:14px;text-decoration:none;display:inline-block;justify-self:start}
+button:hover,.btn:hover{background:var(--blue)}
+button.del{background:var(--danger);padding:3px 10px;font-size:12px}button.alt{background:var(--warn)}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);margin-bottom:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-size:13px}
+th{background:#e8f0fb;color:var(--blue);font-weight:bold}
+tr:nth-child(even) td{background:#fafcff}
+pre{white-space:pre-wrap;background:#fff;border:1px solid var(--line);padding:12px;border-radius:4px}
+.empty{color:var(--muted);padding:12px}.note{color:var(--muted);font-size:13px}
+.sheet td{text-align:center}
+@media print{aside,.top,form,button,.noprint{display:none!important}.wrap{display:block}main{padding:0}table{font-size:11px}}
+@media (max-width:760px){.wrap{flex-direction:column}aside{width:auto}nav{flex-direction:row;flex-wrap:wrap}nav button{border-right:0;border-bottom:0;padding:8px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="min">المملكة المغربية<br><b>وزارة التربية الوطنية والتعليم الأولي والرياضة</b></div><div class="app"><b id="sch"></b></div></header>
+<div class="wrap">
+<aside><div class="ttl">الحارس العام</div><nav id="nav"></nav><div class="foot">Leadup · 1.1.0</div></aside>
+<main><h2 id="title"></h2><div id="main"></div></main>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=()=>iso(new Date());
+const D=s=>new Date(s+'T00:00');
+const CLS=[];
+const VT=['تأخر','عدم إنجاز الواجب','سلوك غير لائق','غش','عدم احترام الأستاذ','أخرى'];
+const RS=['مرض','ظرف عائلي','غير معروف','أخرى'];
+const BEH=['التأخر المتكرر','عدم إنجاز الواجب','الإخلال بالنظام الداخلي','احترام الأساتذة والإدارة','المحافظة على الممتلكات'];
+const ST=['جديد','مستمر','وافد','مغادر','منقطع'];
+const blank=()=>({school:'المؤسسة النموذجية',academy:'',province:'',city:'',year:'2026/2027',students:[],absences:[],violations:[],slips:[],notices:[],commits:[],holidays:[],teachers:[],submits:[],members:[],delegates:[],minutes:[],discipline:[],appeals:[],exempt:[],visits:[],jabs:[],incidents:[],special:[],accom:[],transfers:[],theme:'auto',activities:[],reminders:[],templates:{notice:'',commit:'',sheet:''},stamp:'',demo:false,classes:[]});
+let db=blank();
+try{const x=localStorage.getItem('leadup-sg');if(x)db=Object.assign(blank(),JSON.parse(x))}catch(e){}
+db.students=db.students.filter(s=>!/^Z\d{8}$/.test(s.code||''));
+db.classes=[...new Set([...(db.classes||[]),...db.students.map(s=>s.cls)])].filter(Boolean);
+CLS.push(...db.classes);
+function seed(){db.demo=true;const nm=['أحمد الزياني','نهيلة البقالي','سلمى الإدريسي','حمزة الحسني','فاطمة الشرقاوي'];let id=1;
+  CLS.forEach(c=>nm.forEach((n,i)=>db.students.push({id:id++,cls:c,num:i+1,code:'Z'+String(id).padStart(8,'0'),name:n,phone:'',addr:'',tutor:'',status:'مستمر'})));}
+function save(){try{localStorage.setItem('leadup-sg',JSON.stringify(db))}catch(e){}}
+const st=id=>db.students.find(s=>s.id==id)||{name:'؟',cls:'',num:'',code:'',phone:'',addr:'',tutor:''};
+const table=(h,rows)=>rows.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`:'<p class="empty">لا توجد بيانات بعد.</p>';
+const opt=(arr,sel)=>arr.map(x=>`<option${x==sel?' selected':''}>${esc(x)}</option>`).join('');
+const stOpts=(arr)=>arr.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+const stuOpts=cls=>db.students.filter(s=>s.cls===cls).map(s=>`<option value="${s.id}">${esc(s.num)} - ${esc(s.name)}</option>`).join('');
+function fillStu(c,t){$(t).innerHTML=stuOpts($(c).value);}
+const bySidDate=(sid,d)=>db.absences.find(a=>a.sid==sid&&a.date===d);
+const weekDays=ref=>{const m=D(ref);m.setDate(m.getDate()-((m.getDay()+6)%7));return [...Array(6)].map((_,i)=>{const d=new Date(m);d.setDate(m.getDate()+i);return iso(d)})};
+
+/* ---------- Tableau de bord ---------- */
+function dash(){const t=today(),ta=db.absences.filter(a=>a.date===t);
+  const rate=db.students.length?(ta.length*100/db.students.length).toFixed(1):'0';
+  const due=db.reminders.filter(r=>r.date===t);
+  return `${due.length?`<div class="box" style="border-color:var(--warn);margin-bottom:12px"><b>تذكيرات اليوم:</b> ${due.map(r=>esc(r.time)+' '+esc(r.text)).join(' | ')}</div>`:''}<div class="cards">
+<div class="card"><b>${db.students.length}</b><span>التلاميذ</span></div>
+<div class="card"><b>${ta.length}</b><span>غيابات اليوم</span></div>
+<div class="card"><b>${db.violations.length}</b><span>المخالفات</span></div>
+<div class="card"><b>${rate}%</b><span>نسبة الغياب اليوم</span></div>
+<div class="card"><b>${db.slips.length}</b><span>أوراق الدخول</span></div>
+<div class="card"><b>${db.notices.length}</b><span>الإشعارات</span></div></div>
+<h3>غيابات اليوم</h3>${table(['القسم','الرقم','الاسم','الساعات','السبب'],ta.map(a=>{const s=st(a.sid);return [esc(s.cls),esc(s.num),esc(s.name),esc(a.hours),esc(a.reason)]}))}`;}
+
+/* ---------- Élèves & imports ---------- */
+function students(){const rows=db.students.map(s=>[esc(s.cls),esc(s.num),esc(s.code),esc(s.name),
+  `<select onchange="setSt(${s.id},this.value)">${ST.map(x=>`<option${x===s.status?' selected':''}>${x}</option>`).join('')}</select>`,
+  esc(s.tutor),esc(s.phone),`<button class="del" onclick="delStu(${s.id})">حذف</button>`]);
+  return `<form onsubmit="return addStu(event)">
+<label>القسم<select id="sc">${opt(CLS)}</select></label><label>الرقم<input id="sn" type="number" min="1" required></label>
+<label>رمز مسار<input id="sk"></label><label>الاسم الكامل<input id="sm" required></label>
+<label>هاتف الولي<input id="sp" placeholder="06..."></label><button>إضافة</button></form>
+<div class="box noprint" style="margin-bottom:16px"><p class="note">استيراد لائحة التلاميذ من ملف Excel مسار (يحدد الأعمدة تلقائيا: القسم، الرقم، رمز مسار، الاسم):</p>
+<input type="file" accept=".xlsx,.xls" onchange="importMassar(this.files[0])">
+<p class="note">استيراد بيانات الأولياء من ملف Tuteur_export (رمز مسار، الاسم، الهاتف، العنوان):</p>
+<input type="file" accept=".xlsx,.xls" onchange="importTutor(this.files[0])"></div>
+${table(['القسم','الرقم','رمز مسار','الاسم','الوضعية','الولي','الهاتف',''],rows)}`;}
+function addStu(e){e.preventDefault();db.students.push({id:Date.now(),cls:$('#sc').value,num:$('#sn').value,code:$('#sk').value.trim(),name:$('#sm').value.trim(),phone:$('#sp').value.trim(),addr:'',tutor:'',status:'جديد'});render();return false;}
+function setSt(id,v){st(id).status=v;save();}
+function delStu(id){if(confirm('حذف التلميذ؟')){db.students=db.students.filter(s=>s.id!=id);render();}}
+function readXlsx(f,cb){const r=new FileReader();r.onload=e=>{try{const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});cb(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}))}catch(x){alert('تعذر قراءة الملف')}};r.readAsArrayBuffer(f)}
+const fk=(r,re)=>Object.keys(r).find(k=>re.test(k));
+function importMassar(f){if(!f)return;const r=new FileReader();r.onload=e=>{try{
+  const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+  if(db.demo&&confirm('حذف التلاميذ التجريبيين قبل الاستيراد؟')){db.students=[];db.demo=false;}
+  let n=0,cnt=0,meta={};
+  wb.SheetNames.forEach(sn=>{
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''}).map(r=>r.map(c=>String(c).trim()));
+    const hi=rows.findIndex(r=>r.some(c=>c.includes('الرمز'))&&r.some(c=>/الإسم|الاسم/.test(c)));
+    if(hi<0)return;
+    const head=rows.slice(0,hi);
+    const valAfter=lbl=>{for(const row of head){const li=row.findIndex(c=>c.includes(lbl));if(li<0)continue;
+      const v=row.find((c,i)=>i!==li&&c&&!/:$/.test(c)&&c.length>1);if(v)return v;}return '';};
+    if(!meta.school){const sc=valAfter('المؤسسة');if(sc)meta.school=sc;}
+    if(!meta.year){const y=valAfter('السنة الدراسية');if(y)meta.year=y;}
+    const hd=rows[hi];const ix=re=>hd.findIndex(h=>re.test(h));
+    const kn=ix(/^ر\.?ت/),kc=ix(/الرمز|رمز/),ks=ix(/^النسب|اللقب/),kf=ix(/^الإسم|^الاسم/),kg=ix(/النوع/),kb=ix(/تاريخ/),kp=ix(/مكان/);
+    const cls=sn.trim();if(!CLS.includes(cls))CLS.push(cls);if(!db.classes.includes(cls))db.classes.push(cls);cnt++;
+    for(let i=hi+1;i<rows.length;i++){const row=rows[i];const code=kc>=0?row[kc]:'',name=[ks>=0?row[ks]:'',kf>=0?row[kf]:''].join(' ').trim();
+      if(!code&&!name)continue;
+      const o={cls,num:kn>=0?row[kn]:'',code,name,gender:kg>=0?row[kg]:'',birth:kb>=0?row[kb]:'',birthplace:kp>=0?row[kp]:''};
+      const ex=db.students.find(s=>code&&s.code===code)||db.students.find(s=>s.name===name&&s.cls===cls);
+      if(ex)Object.assign(ex,o);else db.students.push({id:Date.now()+n,phone:'',addr:'',tutor:'',status:'جديد',...o});n++;}
+  });
+  if(!cnt){alert('لم يُعثر على جدول تلاميذ. الأوراق الموجودة: '+wb.SheetNames.join(' ، ')+'\nالإصدار 1.1 (استيراد متعدد الأوراق)');return;}
+  if(meta.school)db.school=meta.school;
+  if(meta.year)db.year=meta.year;
+  alert(`تم استيراد ${n} تلميذ من ${cnt} قسم. حدد وضعية التلاميذ الجدد.`);render();
+}catch(x){alert('تعذر قراءة الملف')}};r.readAsArrayBuffer(f)}
+function importTutor(f){if(!f)return;readXlsx(f,rows=>{let n=0;rows.forEach(r=>{const kk=fk(r,/رمز|Code/),ka=fk(r,/الاسم|Nom|Élève|التلميذ/),kt=fk(r,/الولي|Tuteur/),kp=fk(r,/هاتف|Tél/),kd=fk(r,/عنوان|Adresse/);
+  const code=kk?String(r[kk]).trim():'',name=ka?String(r[ka]).trim():'';
+  const s=db.students.find(x=>code&&x.code===code)||db.students.find(x=>name&&x.name===name);
+  if(s){if(kt)s.tutor=String(r[kt]);if(kp)s.phone=String(r[kp]);if(kd)s.addr=String(r[kd]);n++}});
+  alert(n+' ولي تم تحديث بياناته.');render();})}
+
+/* ---------- Absences ---------- */
+function abs(){const rows=db.absences.map((a,i)=>({a,i})).reverse().map(({a,i})=>{const s=st(a.sid);return [esc(a.date),esc(s.cls),esc(s.name),esc(a.hours),esc(a.reason),`<button class="del" onclick="delAbs(${i})">حذف</button>`]});
+  return `<form onsubmit="return addAbs(event)">
+<label>التاريخ<input type="date" id="ad" value="${today()}"></label>
+<label>القسم<select id="ac" onchange="fillStu('#ac','#as')">${opt(CLS)}</select></label>
+<label>التلميذ<select id="as"></select></label>
+<label>عدد الساعات<input type="number" id="ah" value="1" min="1" max="10"></label>
+<label>السبب<select id="ar">${opt(RS)}</select></label><button>حفظ الغياب</button></form>
+<p class="note">لا يمكن تسجيل أكثر من غياب واحد للتلميذ في اليوم نفسه.</p>
+${table(['التاريخ','القسم','الاسم','الساعات','السبب',''],rows)}`;}
+function addAbs(e){e.preventDefault();const sid=$('#as').value;if(!sid)return false;const d=$('#ad').value;
+  if(bySidDate(sid,d)){alert('تم تسجيل غياب هذا التلميذ في هذا اليوم');return false;}
+  db.absences.push({sid,date:d,hours:+$('#ah').value||1,reason:$('#ar').value});render();return false;}
+function delAbs(i){db.absences.splice(i,1);render();}
+
+/* ---------- Feuilles de présence hebdomadaires ---------- */
+function sheet(){const cls=$('#wc')?$('#wc').value:CLS[0],ref=$('#wd')?$('#wd').value:today();
+  const days=weekDays(ref),hol=days.map(d=>db.holidays.includes(d));
+  const head=['الرقم','الاسم',...days.map((d,i)=>hol[i]?'عطلة':d.slice(5).split('-').reverse().join('/'))];
+  const rows=db.students.filter(s=>s.cls===cls).map(s=>[esc(s.num),esc(s.name),...days.map((d,i)=>{if(hol[i])return '—';const a=bySidDate(s.id,d);return a?'✗ '+esc(a.hours):''})]);
+  return `<form class="noprint"><label>القسم<select id="wc" onchange="render()">${opt(CLS,cls)}</select></label>
+<label>أي يوم من الأسبوع<input type="date" id="wd" value="${ref}" onchange="render()"></label><button type="button" onclick="window.print()">طباعة الورقة</button></form>
+<p class="note">الأسبوع من الاثنين إلى السبت. ✗ مع عدد الساعات يعني الغياب.</p>
+<div class="sheet"><p>${esc(db.templates.sheet)}</p>${table(head,rows)}</div>`;}
+
+/* ---------- Tickets d'entrée ---------- */
+function slips(){const rows=db.slips.map((x,i)=>({x,i})).reverse().map(({x,i})=>{const s=st(x.sid);return [esc(x.no),esc(x.date),esc(x.time),esc(s.cls),esc(s.name),esc(x.reason),`<button class="del" onclick="delSlip(${i})">حذف</button>`]});
+  const next=db.slips.reduce((m,x)=>Math.max(m,+x.no||0),0)+1;
+  return `<form onsubmit="return addSlip(event)">
+<label>رقم الورقة<input id="xn" type="number" value="${next}"></label>
+<label>التاريخ<input type="date" id="xd" value="${today()}"></label>
+<label>الساعة<input type="time" id="xt" required></label>
+<label>القسم<select id="xc" onchange="fillStu('#xc','#xs')">${opt(CLS)}</select></label>
+<label>التلميذ<select id="xs"></select></label>
+<label>السبب<input id="xr" required></label><button>صدور ورقة الدخول</button></form>
+<p class="note">تُدرج الورقة في السجل المرقم وتُتبع حسب التاريخ.</p>
+${table(['الرقم','التاريخ','الساعة','القسم','الاسم','السبب',''],rows)}`;}
+function addSlip(e){e.preventDefault();const sid=$('#xs').value;if(!sid)return false;
+  db.slips.push({no:$('#xn').value,date:$('#xd').value,time:$('#xt').value,sid,reason:$('#xr').value.trim()});render();return false;}
+function delSlip(i){db.slips.splice(i,1);render();}
+
+/* ---------- Notices aux parents (3 avant radiation) ---------- */
+function notice(){const cls=$('#nc')?$('#nc').value:CLS[0];
+  const sid=$('#ns')?.value,s=st(sid);
+  const cnt=sid?db.notices.filter(n=>n.sid==sid).length:0;
+  const next=db.notices.reduce((m,x)=>Math.max(m,+x.no||0),0)+1;
+  const msg=(rk,body)=>tplOr(rk,body,next,s)||`${db.school}\n${body}\nالمراسلة رقم ${next} - ${rk}\nيرجى الحضور إلى الإدارة. شكرا.`;
+  const rk=['الإشعار الأول','الإشعار الثاني','الإشعار الثالث'][cnt]||'الإشعار '+(cnt+1);
+  return `<form onsubmit="return addNotice(event)">
+<label>القسم<select id="nc" onchange="render()">${opt(CLS,cls)}</select></label>
+<label>التلميذ<select id="ns" onchange="render()">${stuOpts(cls)}</select></label>
+<label>تاريخ الغياب<input type="date" id="nd" value="${today()}"></label>
+<label>بداية الغياب (وصف)<input id="nb" value="غياب ${esc(s.name)}"></label><button>تسجيل الإشعار (${rk})</button></form>
+${sid?`<pre>${esc(msg(rk,`إشعار بتغيب التلميذ(ة): ${s.name}\nالقسم: ${s.cls}`))}</pre>
+<a class="btn noprint" target="_blank" rel="noopener" href="https://wa.me/${(s.phone||'').replace(/\D/g,'').replace(/^0/,'212')}?text=${encodeURIComponent(msg(rk,`إشعار بتغيب التلميذ(ة): ${s.name}\nالقسم: ${s.cls}`))}">إرسال عبر واتساب</a>`:''}
+${cnt>=3?`<div class="box" style="margin-top:12px"><b>إخبار بالتشطيب</b><p class="note">بعد ثلاث مراسلات بدون جواب يمكن إصدار إخبار التشطيب.</p><pre>${esc(`${db.school}\nإخبار بتشطيب التلميذ(ة): ${s.name} (${s.cls})\nبعد ${cnt} مراسلات بدون جواب.`)}</pre></div>`:''}
+<h3>سجل المراسلات</h3>${table(['رقم المراسلة','التاريخ','الاسم','القسم','الرتبة',''],db.notices.map((n,i)=>{const x=st(n.sid);return [esc(n.no),esc(n.date),esc(x.name),esc(x.cls),esc(n.rank),`<button class="del" onclick="delNot(${i})">حذف</button>`]}))}`;}
+function addNotice(e){e.preventDefault();const sid=$('#ns').value;if(!sid)return false;
+  const cnt=db.notices.filter(n=>n.sid==sid).length;
+  const no=db.notices.reduce((m,x)=>Math.max(m,+x.no||0),0)+1;
+  db.notices.push({no,date:$('#nd').value,sid,rank:['الإشعار الأول','الإشعار الثاني','الإشعار الثالث'][cnt]||'الإشعار '+(cnt+1)});render();return false;}
+function delNot(i){db.notices.splice(i,1);render();}
+
+/* ---------- Violations ---------- */
+function viol(){const rows=db.violations.map((v,i)=>({v,i})).reverse().map(({v,i})=>{const s=st(v.sid);return [esc(v.date),esc(s.name),esc(v.type),esc(v.action),`<button class="del" onclick="delViol(${i})">حذف</button>`]});
+  return `<form onsubmit="return addViol(event)">
+<label>التاريخ<input type="date" id="vd" value="${today()}"></label>
+<label>القسم<select id="vc" onchange="fillStu('#vc','#vs')">${opt(CLS)}</select></label>
+<label>التلميذ<select id="vs"></select></label>
+<label>النوع<select id="vt">${opt(VT)}</select></label>
+<label>الإجراء المتخذ<input id="va"></label><button>حفظ المخالفة</button></form>
+${table(['التاريخ','الاسم','النوع','الإجراء',''],rows)}`;}
+function addViol(e){e.preventDefault();const sid=$('#vs').value;if(!sid)return false;
+  db.violations.push({sid,date:$('#vd').value,type:$('#vt').value,action:$('#va').value.trim()});render();return false;}
+function delViol(i){db.violations.splice(i,1);render();}
+
+/* ---------- Engagement de l'élève / du parent ---------- */
+function commit(){const cls=$('#cc')?$('#cc').value:CLS[0];const sid=$('#cs')?.value,s=st(sid);
+  return `<form class="noprint" onsubmit="return false">
+<label>القسم<select id="cc" onchange="render()">${opt(CLS,cls)}</select></label>
+<label>التلميذ<select id="cs" onchange="render()">${stuOpts(cls)}</select></label>
+<label>تاريخ الحضور<input type="date" id="cd" value="${today()}"></label>
+<label>توضيحات<input id="cx"></label>
+<div style="grid-column:1/-1">${BEH.map((b,i)=>`<label style="flex-direction:row;align-items:center"><input type="checkbox" class="cb" value="${esc(b)}" style="width:auto"> ${esc(b)}</label>`).join('')}</div>
+<button type="button" onclick="printCommit()">طباعة الالتزام</button></form>
+<div id="cout">${sid&&db.templates.commit?`<div class="box">${esc(fillVars(db.templates.commit,s)).replace(/\n/g,'<br>')}${db.stamp?`<br><img src="${db.stamp}" style="max-height:80px">`:''}</div>`:sid?`<div class="box"><p><b>${esc(db.school)}</b></p><p>التزام ولي الأمر - التلميذ(ة): ${esc(s.name)} - القسم: ${esc(s.cls)}</p><p>الاسم الكامل للولي: ..........................................</p><p>العنوان: ..........................................</p><p>رقم البطاقة الوطنية: ..........................................</p><p>أتعهد بمتابعة سلوك ابني(ي) في: ${BEH.join('، ')}.</p><p>توضيحات: ..........................................</p><p>التوقيع: ..........................................</p>${db.stamp?`<img src="${db.stamp}" style="max-height:80px">`:''}</div>`:''}</div>`;}
+function printCommit(){window.print();}
+
+/* ---------- Rapport quotidien ---------- */
+function rep(){const d=$('#rd')?$('#rd').value:today();
+  const A=db.absences.filter(a=>a.date===d),V=db.violations.filter(v=>v.date===d),X=db.slips.filter(x=>x.date===d),N=db.notices.filter(n=>n.date===d);
+  return `<form class="noprint"><label>التاريخ<input type="date" id="rd" value="${d}" onchange="render()"></label><button type="button" onclick="window.print()">طباعة</button></form>
+<p>الغيابات: <b>${A.length}</b> — المخالفات: <b>${V.length}</b> — أوراق الدخول: <b>${X.length}</b> — الإشعارات: <b>${N.length}</b> — مجموع التلاميذ: <b>${db.students.length}</b></p>
+<h3>الغيابات</h3>${table(['القسم','الاسم','الساعات','السبب'],A.map(a=>{const s=st(a.sid);return [esc(s.cls),esc(s.name),esc(a.hours),esc(a.reason)]}))}
+<h3>المخالفات</h3>${table(['الاسم','النوع','الإجراء'],V.map(v=>{const s=st(v.sid);return [esc(s.name),esc(v.type),esc(v.action)]}))}
+<h3>أوراق الدخول</h3>${table(['الرقم','الاسم','الساعة','السبب'],X.map(x=>{const s=st(x.sid);return [esc(x.no),esc(s.name),esc(x.time),esc(x.reason)]}))}
+<p class="note">ملاحظات الحارس العام: ........................................................</p>`;}
+
+/* ---------- Paramètres & sauvegarde ---------- */
+function setp(){return `<form onsubmit="return saveSet(event)">
+<label>اسم المؤسسة<input id="ss" value="${esc(db.school)}"></label>
+<label>الأكاديمية<input id="sa" value="${esc(db.academy)}"></label>
+<label>المديرية الإقليمية<input id="sp2" value="${esc(db.province)}"></label>
+<label>الجماعة<input id="sj" value="${esc(db.city)}"></label>
+<label>السنة الدراسية<input id="sy" value="${esc(db.year)}"></label><label>المظهر<select id="th">${opt(['auto','light','dark'])}</select></label><button>حفظ</button></form>
+<h3>العطل المدرسية</h3>
+<form onsubmit="return addHol(event)"><label>يوم عطلة<input type="date" id="hd" required></label><button>إضافة</button></form>
+${table(['التاريخ',''],db.holidays.map((h,i)=>[esc(h),`<button class="del" onclick="delHol(${i})">حذف</button>`]))}
+<h3>النسخ الاحتياطي</h3>
+<div class="box"><p class="note">حفظ كل البيانات في ملف JSON، واستعادتها على حاسوب آخر.</p>
+<button onclick="exportDb()">تصدير نسخة احتياطية</button>
+<p><input type="file" accept=".json" onchange="importDb(this.files[0])"></p></div>
+<p><h3>الختم والتوقيع</h3><div class="box"><p class="note">يُدرج الختم في كشوف النقط ونماذج الالتزام.</p>${db.stamp?`<img src="${db.stamp}" style="max-height:90px"><br>`:''}<input type="file" accept="image/*" onchange="setStamp(this.files[0])"> ${db.stamp?'<button class="del" onclick="clearStamp()">إزالة</button>':''}</div>
+<h3>نماذج الوثائق</h3><form onsubmit="return saveTpl(event)"><p class="note">المتغيرات: {{Etablissement}} {{Eleve}} {{Classe}} {{Num}} {{Date}} {{No}} {{Rang}} {{Annee}}. إن تُرك الحقل فارغا تُستعمل الصيغة الافتراضية.</p><label>نص إشعار الغياب<textarea id="tpn" rows="5">${esc(db.templates.notice)}</textarea></label><label>نص التزام ولي الأمر<textarea id="tpc" rows="6">${esc(db.templates.commit)}</textarea></label><label>عنوان أوراق الغياب الأسبوعية<input id="tps" value="${esc(db.templates.sheet)}"></label><button>حفظ النماذج</button></form>
+<h3>اختصارات لوحة المفاتيح</h3><p class="note">Alt مع رقم الصفحة حسب ترتيب القائمة: Alt+1 لوحة القيادة، Alt+2 التلاميذ، Alt+3 الغياب، وهكذا.</p>
+<h3>الأقسام</h3><form onsubmit="return addClass(event)"><label>اسم القسم<input id="nca" required></label><button>إضافة</button></form>
+${table(['القسم','عدد التلاميذ',''],CLS.map(c=>[esc(c),db.students.filter(s=>s.cls===c).length,`<button class="del" onclick="delClass('${esc(c)}')">حذف</button>`]))}
+<button class="del" onclick="resetAll()">مسح كل البيانات</button></p>`;}
+function saveSet(e){e.preventDefault();Object.assign(db,{school:$('#ss').value,academy:$('#sa').value,province:$('#sp2').value,city:$('#sj').value,year:$('#sy').value,theme:$('#th').value});render();return false;}
+function addHol(e){e.preventDefault();const d=$('#hd').value;if(d&&!db.holidays.includes(d))db.holidays.push(d);render();return false;}
+function delHol(i){db.holidays.splice(i,1);render();}
+function exportDb(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='leadup-sauvegarde-'+today()+'.json';a.click();}
+function importDb(f){if(!f)return;const r=new FileReader();r.onload=e=>{try{db=Object.assign(blank(),JSON.parse(e.target.result));render();alert('تمت الاستعادة')}catch(x){alert('ملف غير صالح')}};r.readAsText(f)}
+function resetAll(){if(confirm('مسح كل البيانات نهائيا؟')){db=blank();CLS.length=0;render();}}
+
+/* ---------- Helpers d'enregistrement ---------- */
+function addRec(e,key,map){e.preventDefault();const o={};for(const k in map)o[k]=$('#'+map[k]).value.trim();
+  if(map.sid&&!o.sid)return false;db[key].push(o);render();return false;}
+function delRec(key,i){db[key].splice(i,1);render();}
+const clsSel=(id,tgt)=>`<label>القسم<select id="${id}" data-tgt="${tgt}" onchange="fillStu('#${id}','${tgt}')">${opt(CLS)}</select></label>`;
+const stuSel=id=>`<label>التلميذ<select id="${id}"></select></label>`;
+const delBtn=(key,i)=>`<button class="del" onclick="delRec('${key}',${i})">حذف</button>`;
+
+/* ---------- Enseignants & notes ---------- */
+function teachers(){return `<form onsubmit="return addRec(event,'teachers',{last:'tl',first:'tf',subject:'tm',classes:'tc'})"><label>الاسم العائلي<input id="tl" required></label><label>الاسم الشخصي<input id="tf"></label><label>المادة<input id="tm" required></label><label>الأقسام المسندة (بفاصلة)<input id="tc" placeholder="1APIC-1, 2APIC-1"></label><button>إضافة</button></form>
+${table(['الاسم','المادة','الأقسام',''],db.teachers.map((t,i)=>[esc(t.last+' '+t.first),esc(t.subject),esc(String(t.classes||'')),delBtn('teachers',i)]))}`;}
+function grades(){const tid=$('#gt')?+$('#gt').value:0,t=db.teachers[tid];
+  const ops=db.teachers.map((x,i)=>`<option value="${i}"${i===tid?' selected':''}>${esc(x.last+' '+x.first)} - ${esc(x.subject)}</option>`).join('');
+  const rows=t?db.students.filter(s=>(String(t.classes||'')).split(',').map(c=>c.trim()).includes(s.cls)).map(s=>[esc(s.cls),esc(s.num),esc(s.name),'','']):[];
+  return `<form class="noprint" onsubmit="return submitGrades(event)"><label>الأستاذ(ة)<select id="gt" onchange="render()">${ops}</select></label>
+<label>الفرض / الدورة<input id="ge" required></label><label>تاريخ التسليم<input type="date" id="gd" value="${today()}"></label><button>تسجيل تسليم النقط</button></form>
+${t?`<h3>ورقة النقط</h3>${table(['القسم','الرقم','الاسم','النقطة','ملاحظة'],rows)}${db.stamp?`<img src="${db.stamp}" style="max-height:80px">`:''}<p>توقيع الأستاذ(ة): ........................ &nbsp;&nbsp; ختم المؤسسة: ........................</p><button class="noprint" onclick="window.print()">طباعة كشف النقط</button>`:'<p class="empty">أضف أستاذا أولا.</p>'}
+<h3>تتبع تسليم النقط</h3>${table(['الأستاذ','القسم','الفرض','التاريخ',''],db.submits.map((x,i)=>[esc(x.teacher),esc(x.cls),esc(x.exam),esc(x.date),delBtn('submits',i)]))}`;}
+function submitGrades(e){e.preventDefault();const t=db.teachers[$('#gt').value];if(!t)return false;
+  String(t.classes||'').split(',').map(c=>c.trim()).filter(Boolean).forEach(c=>db.submits.push({teacher:t.last+' '+t.first,cls:c,exam:$('#ge').value,date:$('#gd').value}));render();return false;}
+
+/* ---------- Santé scolaire ---------- */
+function health(){return `<h3>الإعفاء من التربية البدنية</h3>
+<form onsubmit="return addRec(event,'exempt',{sid:'hes',type:'het',dur:'hed',reason:'her',cert:'hec'})">${clsSel('hcl','#hes')}${stuSel('hes')}<label>النوع<input id="het"></label><label>المدة<input id="hed" placeholder="أيام"></label><label>السبب<input id="her"></label><label>الشهادة<input id="hec"></label><button>حفظ</button></form>
+${table(['الاسم','النوع','المدة','السبب','الشهادة',''],db.exempt.map((x,i)=>{const s=st(x.sid);return [esc(s.name),esc(x.type),esc(x.dur),esc(x.reason),esc(x.cert),delBtn('exempt',i)]}))}
+<h3>زيارة طبيب الصحة المدرسية</h3>
+<form onsubmit="return addRec(event,'visits',{date:'hvd',time:'hvt',reason:'hvr'})"><label>التاريخ<input type="date" id="hvd" value="${today()}"></label><label>الساعة<input type="time" id="hvt"></label><label>السبب<input id="hvr"></label><button>تسجيل</button></form>
+${table(['التاريخ','الساعة','السبب',''],db.visits.map((x,i)=>[esc(x.date),esc(x.time),esc(x.reason),delBtn('visits',i)]))}
+<h3>الإخبار بغياب مبرر</h3>
+<form onsubmit="return addRec(event,'jabs',{sid:'jes',dur:'jed',reason:'jer'})">${clsSel('jcl','#jes')}${stuSel('jes')}<label>المدة<input id="jed"></label><label>المبرر<input id="jer"></label><button>تسجيل</button></form>
+${table(['التلميذ','المدة','المبرر',''],db.jabs.map((x,i)=>{const s=st(x.sid);return [esc(s.name),esc(x.dur),esc(x.reason),delBtn('jabs',i)]}))}
+<h3>الحوادث المدرسية</h3>
+<form onsubmit="return addRec(event,'incidents',{date:'ihd',sid:'ies',desc:'ihx'})"><label>التاريخ<input type="date" id="ihd" value="${today()}"></label>${clsSel('icl','#ies')}${stuSel('ies')}<label>الوصف<input id="ihx" required></label><button>تسجيل</button></form>
+${table(['التاريخ','التلميذ','الوصف',''],db.incidents.map((x,i)=>{const s=st(x.sid);return [esc(x.date),esc(s.name),esc(x.desc),delBtn('incidents',i)]}))}`;}
+
+/* ---------- Conseils ---------- */
+const COUN=['مجلس المؤسسة','مجلس الانضباط','مجلس الأقسام'];
+function councils(){return `<h3>أعضاء المجالس</h3>
+<form onsubmit="return addRec(event,'members',{council:'mk',name:'mn',role:'mr'})"><label>المجلس<select id="mk">${opt(COUN)}</select></label><label>الاسم<input id="mn" required></label><label>الصفة<input id="mr"></label><button>إضافة</button></form>
+${table(['المجلس','الاسم','الصفة',''],db.members.map((x,i)=>[esc(x.council),esc(x.name),esc(x.role),delBtn('members',i)]))}
+<h3>المجلس التلميذي (المكلف ونائبه)</h3>
+<form onsubmit="return addRec(event,'delegates',{cls:'dc',sid:'ds',role:'dr'})">${clsSel('dc','#ds')}${stuSel('ds')}<label>الصفة<select id="dr">${opt(['مكلف','نائب المكلف'])}</select></label><button>تعيين</button></form>
+${table(['القسم','التلميذ','الصفة',''],db.delegates.map((x,i)=>{const s=st(x.sid);return [esc(x.cls),esc(s.name),esc(x.role),delBtn('delegates',i)]}))}
+<h3>محضر مجلس القسم</h3>
+<form onsubmit="return addRec(event,'minutes',{cls:'mc2',date:'md',rate:'mt',pass:'mp',notes:'mo',recs:'mx'})"><label>القسم<select id="mc2">${opt(CLS)}</select></label><label>التاريخ<input type="date" id="md" value="${today()}"></label><label>معدل القسم<input id="mt"></label><label>نسبة النجاح<input id="mp"></label><label>الملاحظات العامة<textarea id="mo"></textarea></label><label>التوصيات<textarea id="mx"></textarea></label><button>حفظ المحضر</button></form>
+${table(['القسم','التاريخ','المعدل','النجاح','الملاحظات',''],db.minutes.map((x,i)=>[esc(x.cls),esc(x.date),esc(x.rate),esc(x.pass),esc(x.notes),delBtn('minutes',i)]))}
+<h3>مجلس الانضباط</h3>
+<form onsubmit="return addRec(event,'discipline',{date:'bd',sid:'bs',members:'bm',decision:'bx'})"><label>التاريخ<input type="date" id="bd" value="${today()}"></label>${clsSel('bc','#bs')}${stuSel('bs')}<label>الأعضاء الحاضرون<input id="bm"></label><label>القرار<input id="bx"></label><button>حفظ</button></form>
+${table(['التاريخ','التلميذ','الأعضاء','القرار',''],db.discipline.map((x,i)=>{const s=st(x.sid);return [esc(x.date),esc(s.name),esc(x.members),esc(x.decision),delBtn('discipline',i)]}))}
+<h3>طلبات الاستعطاف</h3>
+<form onsubmit="return addRec(event,'appeals',{date:'pd',sid:'ps2',status:'pst',decision:'px'})"><label>التاريخ<input type="date" id="pd" value="${today()}"></label>${clsSel('pc2','#ps2')}${stuSel('ps2')}<label>الوضعية<select id="pst">${opt(['قيد الدراسة','مقبول','مرفوض'])}</select></label><label>القرار<input id="px"></label><button>حفظ</button></form>
+${table(['التاريخ','التلميذ','الوضعية','القرار',''],db.appeals.map((x,i)=>{const s=st(x.sid);return [esc(x.date),esc(s.name),esc(x.status),esc(x.decision),delBtn('appeals',i)]}))}`;}
+
+/* ---------- Situations spéciales & aménagement ---------- */
+function special(){return `<h3>تلاميذ في وضعية خاصة</h3>
+<form onsubmit="return addRec(event,'special',{sid:'pes',situation:'pez'})">${clsSel('pec','#pes')}${stuSel('pes')}<label>الوضعية<select id="pez">${opt(['وضعية إعاقة','تكفل طبي','ظروف اجتماعية خاصة','أخرى'])}</select></label><button>تسجيل</button></form>
+${table(['القسم','التلميذ','الوضعية',''],db.special.map((x,i)=>{const s=st(x.sid);return [esc(s.cls),esc(s.name),esc(x.situation),delBtn('special',i)]}))}
+<h3>تكييف الامتحانات</h3>
+<form onsubmit="return addRec(event,'accom',{sid:'aas',exam:'aae',type:'aat'})">${clsSel('aac','#aas')}${stuSel('aas')}<label>الامتحان<input id="aae"></label><label>نوع التكييف<input id="aat"></label><button>حفظ</button></form>
+${table(['التلميذ','الامتحان','التكييف',''],db.accom.map((x,i)=>{const s=st(x.sid);return [esc(s.name),esc(x.exam),esc(x.type),delBtn('accom',i)]}))}
+<p class="note noprint">هذه المعطيات حساسة: لا يطلع عليها إلا المعنيون.</p>`;}
+
+/* ---------- Mobilité ---------- */
+function transfer(){return `<h3>ملفات الحركية</h3>
+<form onsubmit="return addRec(event,'transfers',{kind:'tk',date:'td',from:'tf2',name:'tn',cert:'tc2'})"><label>النوع<select id="tk">${opt(['طلب ملف','إرسال ملف'])}</select></label><label>التاريخ<input type="date" id="td" value="${today()}"></label><label>المؤسسة (الأصلية أو المرسل إليها)<input id="tf2" required></label><label>اسم التلميذ<input id="tn" required></label><label>رقم شهادة المغادرة<input id="tc2"></label><button>تسجيل</button></form>
+${table(['النوع','التاريخ','المؤسسة','التلميذ','الشهادة',''],db.transfers.map((x,i)=>[esc(x.kind),esc(x.date),esc(x.from),esc(x.name),esc(x.cert),delBtn('transfers',i)]))}`;}
+
+/* ---------- Statistiques & listes ---------- */
+function stats(){const ym=$('#stm')?$('#stm').value:today().slice(0,7);
+  const A=db.absences.filter(a=>a.date.startsWith(ym)),V=db.violations.filter(v=>v.date.startsWith(ym));
+  const rows=CLS.map(c=>{const n=db.students.filter(s=>s.cls===c).length,ab=A.filter(a=>st(a.sid).cls===c);
+    const h=ab.reduce((m,a)=>m+(+a.hours||0),0);
+    return [esc(c),n,ab.length,h,n?(ab.length*100/n).toFixed(1)+'%':'0%',V.filter(v=>st(v.sid).cls===c).length]});
+  return `<form class="noprint"><label>الشهر<input type="month" id="stm" value="${ym}" onchange="render()"></label><button type="button" onclick="window.print()">طباعة التقرير</button></form>
+<h3>المواظبة والانضباط خلال الشهر</h3>${table(['القسم','عدد التلاميذ','الغيابات','الساعات','نسبة الغياب','المخالفات'],rows)}
+<h3>لائحة التلاميذ</h3>${table(['القسم','الرقم','الاسم','الوضعية'],db.students.map(s=>[esc(s.cls),esc(s.num),esc(s.name),esc(s.status)]))}`;}
+
+/* ---------- Signets & modèles ---------- */
+function tplOr(rk,body,no,s){const t=db.templates&&db.templates.notice;if(!t)return '';
+  const v={Etablissement:db.school,Eleve:s.name,Classe:s.cls,Num:s.num,Date:today(),No:no,Rang:rk,Annee:db.year};
+  return t.replace(/{{(\w+)}}/g,(m,k)=>k in v?v[k]:m);}
+function saveTpl(e){e.preventDefault();db.templates=Object.assign({notice:'',commit:'',sheet:''},db.templates,{notice:$('#tpn').value,commit:$('#tpc').value,sheet:$('#tps').value});render();return false;}
+function setStamp(f){if(!f)return;const r=new FileReader();r.onload=e=>{db.stamp=e.target.result;render()};r.readAsDataURL(f);}
+function clearStamp(){db.stamp='';render();}
+
+/* ---------- Mémo & rappels ---------- */
+function memo(){const t=today();
+  return `<form onsubmit="return addRec(event,'reminders',{date:'rmd',time:'rmt',text:'rmx'})"><label>التاريخ<input type="date" id="rmd" value="${t}"></label><label>الساعة<input type="time" id="rmt"></label><label>الموضوع<input id="rmx" required></label><button>إضافة</button></form>
+${table(['التاريخ','الساعة','الموضوع',''],db.reminders.map((x,i)=>[esc(x.date),esc(x.time),esc(x.text),delBtn('reminders',i)]))}`;}
+
+/* ---------- Tableau de bord référentiel ---------- */
+let btab='lists';
+function setTab(t){btab=t;render();}
+function board(){const tabs=[['lists','اللوائح'],['stats','الإحصاءات والمبيانات'],['acts','الأنشطة التربوية'],['hol','العطل المدرسية']];
+  const nav=`<div class="noprint" style="margin-bottom:12px">${tabs.map(([k,l])=>`<button class="${k===btab?'':'alt'}" onclick="setTab('${k}')">${l}</button>`).join(' ')}</div>`;
+  let body='';
+  if(btab==='lists'){body=`<p class="note noprint">لوائح التلاميذ حسب القسم، تُطبع مباشرة.</p>`+CLS.map(c=>`<h3>${c}</h3>${table(['الرقم','الاسم','رمز مسار','الوضعية'],db.students.filter(s=>s.cls===c).map(s=>[esc(s.num),esc(s.name),esc(s.code),esc(s.status)]))}`).join('');}
+  else if(btab==='stats'){const ym=today().slice(0,7);const A=db.absences.filter(a=>a.date.startsWith(ym));
+    const max=Math.max(1,...CLS.map(c=>A.filter(a=>st(a.sid).cls===c).length));
+    body=`<p class="note">غيابات الشهر الجاري حسب القسم</p>`+CLS.map(c=>{const n=A.filter(a=>st(a.sid).cls===c).length;
+      return `<div style="display:flex;gap:8px;align-items:center;margin:6px 0"><span style="width:90px">${c}</span><div style="background:var(--brand);height:18px;border-radius:4px;width:${n*100/max}%;min-width:2px"></div><b>${n}</b></div>`}).join('');}
+  else if(btab==='acts'){body=`<form onsubmit="return addRec(event,'activities',{date:'acd',title:'act',desc:'acx'})"><label>التاريخ<input type="date" id="acd" value="${today()}"></label><label>النشاط<input id="act" required></label><label>الوصف<input id="acx"></label><button>إضافة</button></form>${table(['التاريخ','النشاط','الوصف',''],db.activities.map((x,i)=>[esc(x.date),esc(x.title),esc(x.desc),delBtn('activities',i)]))}`;}
+  else{body=`<p class="note">تُضاف العطل من صفحة الإعدادات.</p>${table(['التاريخ'],db.holidays.map(h=>[esc(h)]))}`;}
+  return nav+body;}
+
+/* ---------- Raccourcis clavier ---------- */
+document.addEventListener('keydown',e=>{if(e.altKey&&/^[1-9]$/.test(e.key)){const k=Object.keys(PAGES)[+e.key-1];if(k){e.preventDefault();go(k);}}});
+
+/* ---------- Rappels sonores ---------- */
+const fired=new Set();
+function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.2;o.start();o.stop(c.currentTime+.6);}catch(e){}}
+function checkReminders(){const h=new Date().toTimeString().slice(0,5),t=today();let hit=false;
+  db.reminders.forEach(r=>{const k=r.date+r.time+r.text;if(r.date===t&&r.time&&r.time<=h&&!fired.has(k)){fired.add(k);hit=true;}});
+  if(hit){beep();if(cur==='dash')render();}}
+setInterval(checkReminders,60000);
+
+/* ---------- Variables des modèles ---------- */
+function fillVars(t,s,rk,no){const v={Etablissement:db.school,Eleve:s?s.name:'',Classe:s?s.cls:'',Num:s?s.num:'',Date:today(),No:no||'',Rang:rk||'',Annee:db.year,Comportements:BEH.join('، ')};
+  return String(t||'').replace(/{{(\w+)}}/g,(m,k)=>k in v?v[k]:m);}
+
+function addClass(e){e.preventDefault();const c=$('#nca').value.trim();if(c&&!CLS.includes(c)){CLS.push(c);db.classes.push(c);}render();return false;}
+function delClass(c){if(!confirm('حذف القسم '+c+' وجميع تلاميذه؟'))return;
+  db.students=db.students.filter(s=>s.cls!==c);db.classes=db.classes.filter(x=>x!==c);
+  const i=CLS.indexOf(c);if(i>=0)CLS.splice(i,1);render();}
+
+/* ---------- Navigation ---------- */
+const PAGES={dash:['لوحة القيادة',dash],students:['التلاميذ والاستيراد',students],abs:['الغياب',abs],sheet:['أوراق الغياب الأسبوعية',sheet],slips:['أوراق الدخول',slips],notice:['الإشعارات',notice],viol:['المخالفات',viol],commit:['التزام ولي الأمر',commit],teach:['الأساتذة والأقسام المسندة',teachers],grades:['أوراق التنقيط وتسليم النقط',grades],health:['الصحة المدرسية',health],councils:['المجالس',councils],special:['الوضعيات الخاصة والتكييف',special],transfer:['ملفات الحركية',transfer],board:['السبورة المرجعية',board],memo:['المذكرة اليومية',memo],rep:['التقرير اليومي',rep],stats:['التقارير والإحصائيات',stats],set:['الإعدادات والنسخ الاحتياطي',setp]};
+let cur='dash';
+function go(p){cur=p;render();}
+function render(){
+  $('#nav').innerHTML=Object.keys(PAGES).map(k=>`<button class="${k===cur?'on':''}" onclick="go('${k}')">${PAGES[k][0]}</button>`).join('');
+  $('#sch').textContent=`${db.school} · ${db.year}`;
+  const [t,f]=PAGES[cur];$('#title').textContent=t;$('#main').innerHTML=f();
+  if(cur==='abs')fillStu('#ac','#as');
+  if(cur==='viol')fillStu('#vc','#vs');
+  if(cur==='slips')fillStu('#xc','#xs');
+  document.querySelectorAll('[data-tgt]').forEach(el=>fillStu('#'+el.id,el.dataset.tgt));
+  document.documentElement.dataset.theme=db.theme==='auto'?'':db.theme;
+  save();
+}
+render();
+checkReminders();
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
